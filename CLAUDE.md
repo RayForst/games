@@ -53,6 +53,29 @@
 - Из облачной сессии Claude недоступны docs.expo.dev, api.expo.dev, github.io и ngrok; `npx expo install`
   не работает — версии брать из `node_modules/expo/bundledNativeModules.json` и ставить `npm install` напрямую.
 
+## Боевой сервер (VPS)
+
+- Игра живёт на своём VPS: https://game.v-black.com/ — веб-клиент и сервер чата/гильдий на одном домене
+  (дроплет DigitalOcean `165.227.239.242`, Ubuntu 24.04, 2 ГБ памяти). Это основная площадка: «выкатить»,
+  «залить», «на прод» значит сюда. GitHub Pages (`/games`) — вторая копия, офлайн, без сервера.
+- Выкатка — это пуш в `main`, больше ничего делать не надо: таймер `combat-update` на сервере раз в 5 минут
+  тянет `main` (`server/deploy/update.sh`), перезапускает `combat-server`, если менялись `server/` или
+  `combat/src/game|net/`, и пересобирает клиент (`server/deploy/build-web.sh`, около двух минут), если менялся
+  `combat/`. Итого изменение видно на сайте через 5–8 минут после пуша.
+- После пуша проверить снаружи (доступно и из облачной сессии, SSH не нужен):
+  `curl -s https://game.v-black.com/health` → `{"ok":true,...}`; в `curl -s https://game.v-black.com/` имя бандла
+  `/_expo/static/js/web/entry-<хеш>.js` должно смениться после правок клиента. Не сменилось за 10 минут — сборка
+  упала, на сайте осталась прежняя версия; смотреть `journalctl -u combat-update` на сервере.
+- SSH: `ssh root@165.227.239.242` работает с мака владельца (локальная сессия Claude Code — ключ в ssh-агенте).
+  Из облачной сессии SSH на сервер нет: чинить можно только пушем в `main`, остальное — попросить владельца
+  или локальную сессию.
+- На сервере: код `/opt/games` (пользователь `combat`; руками не править — `update.sh` делает `reset --hard`),
+  клиент `/var/www/combat`, состояние `/var/lib/combat-server/state.json`, настройки и слово ключника
+  `/etc/combat-server.env`, прокси `/etc/caddy/Caddyfile` (его пишет `setup.sh`). Менять устройство сервера —
+  через `server/deploy/setup.sh` в репозитории и повторный запуск: `bash /opt/games/server/deploy/setup.sh`.
+- Клиент на VPS собирается с `EXPO_PUBLIC_BACKEND_URL=wss://game.v-black.com`, то есть в серверном режиме.
+  Секреты в `EXPO_PUBLIC_*` не класть: они попадают в публичный бандл. Подробности — `server/README.md`, «Хостинг».
+
 ## Git
 
 - Коммитить от имени владельца: `Sergio Kolpachello <sergeikalpakov@gmail.com>` (настроено в `.git/config`),
@@ -126,7 +149,8 @@
   `EXPO_PUBLIC_BACKEND_URL`; пусто — офлайн как раньше). Экраны пока зовут стор напрямую. Подробности `server/README.md`.
   Хостинг: дроплет DigitalOcean, `wss://game.v-black.com`; настройка `server/deploy/setup.sh`, автообновление с `main`
   таймером (`deploy/update.sh`). Там же веб-клиент, https://game.v-black.com/: собирается на сервере
-  (`deploy/build-web.sh`) из корня домена — префикс `/games` снимает `combat/app.config.js` по `WEB_BASE_URL=`. Из облачной сессии SSH на сервер нет — команды на нём запускает владелец.
+  (`deploy/build-web.sh`) из корня домена — префикс `/games` снимает `combat/app.config.js` по `WEB_BASE_URL=`.
+  Как выкатывать и проверять — раздел «Боевой сервер (VPS)» выше.
 - Звук: `src/ui/sfx.ts` (`playSfx`, `playStrikes`, expo-audio), файлы `assets/sfx/` — боевые из `scripts/sfx.mjs`
   (`npm run sfx`), интерфейсные из npm-пакета uisfx (CC0). Настройка `settings.sound` в сторе, тумблер на экране персонажа.
 - Обучение новичка: `tutorial.ts` (шаги `TUTORIAL_STEPS`, условия `stepDone`, `advanceSteps`/`skipSteps`, награда один раз,
