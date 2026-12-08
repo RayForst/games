@@ -96,19 +96,24 @@ src/store.ts    состояние и запись в JSON (fileStore / memorySt
 
 ## Хостинг
 
-Боевой сервер — дроплет DigitalOcean, `wss://game.v-black.com` (A-запись на IP дроплета). Настройка одной командой
+Боевой сервер — дроплет DigitalOcean, `wss://game.v-black.com` (A-запись на IP дроплета); с того же домена
+раздаётся веб-клиент игры: https://game.v-black.com/. Настройка одной командой
 от root на чистой Ubuntu 24.04, повторный запуск безопасен:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/RayForst/games/main/server/deploy/setup.sh | bash
 ```
 
-Что делает `deploy/setup.sh`: Node 22, Caddy (TLS от Let's Encrypt, прокси на `127.0.0.1:8787`), пользователь `combat`,
-код в `/opt/games`, сервис `combat-server`, файрвол (SSH, 80, 443). Настройки и слово ключника — `/etc/combat-server.env`
+Что делает `deploy/setup.sh`: Node 22, Caddy (TLS от Let's Encrypt), пользователь `combat`, код в `/opt/games`,
+сервис `combat-server`, файрвол (SSH, 80, 443), файл подкачки 2 ГБ на маленьком дроплете, сборка веб-клиента.
+Caddy отдаёт клиент из `/var/www/combat`, а WebSocket, `/health` и `/history/*` проксирует на `127.0.0.1:8787`. Настройки и слово ключника — `/etc/combat-server.env`
 (генерируется один раз), состояние — `/var/lib/combat-server/state.json`.
 
 Обновление само: таймер `combat-update` раз в 5 минут тянет `main` (`deploy/update.sh`) и перезапускает сервис,
-если менялись `server/` или `combat/src/game|net/`. Логи: `journalctl -u combat-server -f`, `journalctl -u combat-update`.
+если менялись `server/` или `combat/src/game|net/`. Если менялся `combat/`, тот же таймер пересобирает клиент
+(`deploy/build-web.sh`: `expo export` с `WEB_BASE_URL=` и `EXPO_PUBLIC_BACKEND_URL=wss://<домен>`, около двух минут);
+упавшая сборка оставляет на сайте прежнюю версию и повторяется при следующем запуске таймера. Пересобрать руками:
+`bash /opt/games/server/deploy/build-web.sh`. Логи: `journalctl -u combat-server -f`, `journalctl -u combat-update`.
 
 ## Чего нет (пока)
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Первичная настройка VPS под сервер «Бойцовского клуба» (Ubuntu 24.04, от root).
-# Ставит Node 22 и Caddy, клонирует репозиторий, поднимает systemd-сервис и автообновление с main.
+# Первичная настройка VPS под «Бойцовский клуб» (Ubuntu 24.04, от root): сервер и веб-клиент на одном домене.
+# Ставит Node 22 и Caddy, клонирует репозиторий, поднимает systemd-сервис, собирает клиент
+# и включает автообновление с main.
 # Повторный запуск безопасен: доустановит недостающее и перезапустит сервис.
 #
 #   curl -fsSL https://raw.githubusercontent.com/RayForst/games/main/server/deploy/setup.sh | bash
@@ -15,13 +16,14 @@ APP_DIR=/opt/games
 DATA_DIR=/var/lib/combat-server
 ENV_FILE=/etc/combat-server.env
 APP_USER=combat
+WEB_DIR=/var/www/combat
 
 [ "$(id -u)" = 0 ] || { echo "Запускать от root" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 
 echo "== Пакеты"
 apt-get update -q
-apt-get install -y -q curl git ca-certificates gnupg ufw openssl debian-keyring debian-archive-keyring apt-transport-https
+apt-get install -y -q curl git ca-certificates gnupg ufw openssl rsync debian-keyring debian-archive-keyring apt-transport-https
 
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
   echo "== Node 22"
@@ -35,6 +37,17 @@ if ! command -v caddy >/dev/null; then
   curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -q
   apt-get install -y -q caddy
+fi
+
+# Сборка клиента (Metro) съедает около гигабайта памяти. На маленьком дроплете без подкачки
+# её может убить OOM вместе с сервером, поэтому заводим файл подкачки.
+if [ -z "$(swapon --show --noheadings)" ] && [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 3500 ]; then
+  echo "== Файл подкачки 2 ГБ"
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
 echo "== Пользователь и каталоги"
@@ -85,11 +98,12 @@ EOF
 # Автообновление: раз в 5 минут сверяется с origin/$BRANCH (см. update.sh).
 cat > /etc/systemd/system/combat-update.service <<EOF
 [Unit]
-Description=Combat game server: pull $BRANCH and restart on changes
+Description=Combat game: pull $BRANCH, restart server and rebuild web client on changes
 
 [Service]
 Type=oneshot
 Environment=BRANCH=$BRANCH
+Environment=DOMAIN=$DOMAIN
 ExecStart=/bin/bash $APP_DIR/server/deploy/update.sh
 EOF
 
@@ -105,10 +119,33 @@ OnUnitActiveSec=5min
 WantedBy=timers.target
 EOF
 
-echo "== Caddy: https://$DOMAIN -> 127.0.0.1:8787"
+echo "== Caddy: https://$DOMAIN -> клиент из $WEB_DIR, WebSocket и API -> 127.0.0.1:8787"
+mkdir -p "$WEB_DIR"
 cat > /etc/caddy/Caddyfile <<EOF
 $DOMAIN {
-	reverse_proxy 127.0.0.1:8787
+	encode zstd gzip
+
+	# Сервер игры: WebSocket (клиент стучится в корень домена) и HTTP-ручки.
+	@ws {
+		header Connection *Upgrade*
+		header Upgrade websocket
+	}
+	@api path /health /history/*
+	handle @ws {
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle @api {
+		reverse_proxy 127.0.0.1:8787
+	}
+
+	# Веб-клиент: expo export, одностраничник — неизвестные пути отдают index.html.
+	handle {
+		root * $WEB_DIR
+		@hashed path /_expo/* /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
 }
 EOF
 
@@ -126,10 +163,13 @@ systemctl enable caddy >/dev/null
 systemctl reload caddy || systemctl restart caddy
 
 sleep 3
+
+echo "== Веб-клиент (сборка идёт пару минут)"
+DOMAIN="$DOMAIN" bash "$APP_DIR/server/deploy/build-web.sh"
 echo
 echo "== Проверка"
 curl -fsS http://127.0.0.1:8787/health && echo
 echo
-echo "Готово. Снаружи: https://$DOMAIN/health (сертификат выпустится, когда A-запись $DOMAIN укажет на этот сервер)."
+echo "Готово. Игра: https://$DOMAIN/, сервер: https://$DOMAIN/health (сертификат выпустится, когда A-запись $DOMAIN укажет на этот сервер)."
 echo "Слово ключника (ADMIN_SECRET) лежит в $ENV_FILE."
 echo "Логи: journalctl -u combat-server -f"

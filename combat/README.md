@@ -138,6 +138,8 @@ https://rayforst.github.io/games/
 Прогресс хранится в localStorage браузера. Сборку делает `.github/workflows/deploy-web.yml`;
 один раз нужно включить Pages руками: Settings → Pages → Build and deployment → Source: «GitHub Actions»,
 после этого запустить workflow заново (Actions → Deploy web to GitHub Pages → Re-run jobs).
+Вторая копия — на своём сервере, https://game.v-black.com/, с чатом и гильдиями через сервер из `server/`
+(сборка и обновление — `server/README.md`, раздел «Хостинг»).
 Отличие от нативной версии: нет вибрации и системных диалогов подтверждения.
 
 **Нативная версия в Expo Go через EAS Update** (нужен бесплатный аккаунт expo.dev, Apple-аккаунт не нужен):
