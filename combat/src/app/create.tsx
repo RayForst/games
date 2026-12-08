@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View 
 
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { Input } from '@/components/Input';
 import { Screen } from '@/components/Screen';
 import { Txt } from '@/components/Txt';
 import {
@@ -21,6 +22,7 @@ import {
   type SideId,
   type Stats,
 } from '@/game';
+import { CLOUD_ENABLED, checkCredentials, register, syncNow, useCloud } from '@/net/cloud';
 import { useGame } from '@/store/useGame';
 import { colors, radius, sideColors, spacing } from '@/ui/theme';
 
@@ -76,18 +78,50 @@ export default function CreateScreen() {
   const stats = useMemo(() => raceStats(build.stats, race), [build, race]);
   const derived = useMemo(() => deriveStats(stats, 0, [], [], race), [stats, race]);
 
+  // Учётка: на сервере можно сразу завести логин и пароль. Поля пустые — боец останется только на устройстве.
+  const session = useCloud((s) => s.session);
+  const askAccount = CLOUD_ENABLED && !session;
+  const [login, setLogin] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const wantsAccount = askAccount && (login.trim().length > 0 || password.length > 0);
+
   const trimmed = name.trim();
   const valid = trimmed.length >= 2 && trimmed.length <= 16;
 
-  const submit = () => {
-    if (!valid) return;
+  const submit = async () => {
+    if (!valid || busy) return;
+    if (wantsAccount) {
+      const bad = checkCredentials(login, password);
+      if (bad) {
+        setError(bad);
+        return;
+      }
+      // Сначала учётка: если логин занят, бойца ещё нет и можно поправить.
+      setBusy(true);
+      setError(null);
+      const r = await register(login, password);
+      setBusy(false);
+      if (!r.ok) {
+        setError(r.reason);
+        return;
+      }
+    }
     createCharacter(trimmed, build.stats, build.freePoints, { side, race });
     router.replace('/(tabs)/city');
+    // Свежий боец — сразу на сервер (стор пишет сейв в хранилище не мгновенно).
+    setTimeout(() => void syncNow(), 1500);
   };
+
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
+      <Screen maxWidth={600} edges={['top', 'left', 'right', 'bottom']}>
+        <Pressable onPress={back} accessibilityRole="button" accessibilityLabel="Назад: на главную" style={styles.back}>
+          <Txt variant="gold">‹ На главную</Txt>
+        </Pressable>
         <View style={styles.hero}>
           <Txt variant="title" center>
             Бойцовский клуб
@@ -205,7 +239,38 @@ export default function CreateScreen() {
           </Txt>
         </Card>
 
-        <Button title="Войти в клуб" onPress={submit} disabled={!valid} />
+        {askAccount ? (
+          <Card title="Учётка">
+            <Txt variant="small">Логин и пароль — чтобы боец хранился на сервере и ты мог зайти с другого устройства. Почты нет: пароль не восстановить, запиши его.</Txt>
+            <Input value={login} onChangeText={setLogin} placeholder="Логин" accessibilityLabel="Логин" autoCapitalize="none" autoComplete="username" maxLength={20} />
+            <Input
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Пароль, от 6 знаков"
+              accessibilityLabel="Пароль"
+              secureTextEntry
+              autoCapitalize="none"
+              autoComplete="new-password"
+              maxLength={72}
+              onSubmitEditing={submit}
+            />
+            <Txt variant="small" color={colors.textDim}>
+              Можно оставить пустым: боец будет жить только на этом устройстве, учётку заведёшь потом на главной.
+            </Txt>
+          </Card>
+        ) : session ? (
+          <Txt variant="small" center>
+            Учётка: {session.login}. Боец сохранится на сервере.
+          </Txt>
+        ) : null}
+
+        {error ? (
+          <Txt color={colors.red} center accessibilityLiveRegion="polite">
+            {error}
+          </Txt>
+        ) : null}
+
+        <Button title={busy ? 'Минуту…' : 'Войти в клуб'} onPress={submit} disabled={!valid || busy} />
       </Screen>
     </KeyboardAvoidingView>
   );
@@ -213,7 +278,8 @@ export default function CreateScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  hero: { paddingVertical: spacing.xl, gap: spacing.xs },
+  back: { alignSelf: 'flex-start', paddingVertical: 4 },
+  hero: { paddingVertical: spacing.lg, gap: spacing.xs },
   input: {
     color: colors.text,
     fontSize: 18,

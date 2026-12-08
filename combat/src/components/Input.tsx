@@ -3,8 +3,8 @@ import { StyleSheet, TextInput, type TextInputProps } from 'react-native';
 import { colors, radius, spacing } from '@/ui/theme';
 
 /** Поле ввода в палитре клуба: тёмное, с латунной рамкой. */
-export function Input({ style, ...rest }: TextInputProps) {
-  return <TextInput placeholderTextColor={colors.textDim} autoCorrect={false} {...rest} style={[styles.input, style]} />;
+export function Input({ style, ref, ...rest }: TextInputProps & { ref?: React.Ref<TextInput> }) {
+  return <TextInput ref={ref} placeholderTextColor={colors.textDim} autoCorrect={false} {...rest} style={[styles.input, style]} />;
 }
 
 const styles = StyleSheet.create({

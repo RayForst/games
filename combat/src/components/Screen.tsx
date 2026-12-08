@@ -7,11 +7,14 @@ interface Props extends ViewProps {
   scroll?: boolean;
   edges?: Edge[];
   padded?: boolean;
+  /** Потолок ширины содержимого: на широком экране (десктоп) колонка встаёт по центру. */
+  maxWidth?: number;
 }
 
 /** Обёртка экрана: safe area, фон, скролл. */
-export function Screen({ scroll = true, edges = ['top', 'left', 'right'], padded = true, style, children, ...rest }: Props) {
-  const content = padded ? [styles.padded, style] : style;
+export function Screen({ scroll = true, edges = ['top', 'left', 'right'], padded = true, maxWidth, style, children, ...rest }: Props) {
+  const column = maxWidth ? { width: '100%' as const, maxWidth, alignSelf: 'center' as const } : null;
+  const content = [padded ? styles.padded : null, column, style];
   return (
     <SafeAreaView style={styles.safe} edges={edges}>
       {scroll ? (

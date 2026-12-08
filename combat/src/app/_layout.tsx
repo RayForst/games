@@ -1,9 +1,10 @@
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 
+import { initCloud, refreshFromServer, syncNow, useCloud } from '@/net/cloud';
 import { useGame } from '@/store/useGame';
 import { colors } from '@/ui/theme';
 
@@ -13,6 +14,17 @@ export default function RootLayout() {
   const hydrated = useGame((s) => s.hydrated);
   const setHydrated = useGame((s) => s.setHydrated);
   const tick = useGame((s) => s.tick);
+  const cloudReady = useCloud((s) => s.ready);
+  const kicks = useCloud((s) => s.kicks);
+
+  useEffect(() => {
+    void initCloud();
+  }, []);
+
+  // Сейв подменили с сервера посреди игры (играли с другого устройства) — назад на стартовую.
+  useEffect(() => {
+    if (kicks > 0) router.replace('/');
+  }, [kicks]);
 
   // Страховка: если хранилище не ответило, всё равно показываем приложение.
   useEffect(() => {
@@ -29,7 +41,13 @@ export default function RootLayout() {
   // Регенерация hp идёт по часам: пересчитываем при возврате в приложение и раз в 5 секунд.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') tick();
+      if (state === 'active') {
+        tick();
+        void refreshFromServer(true);
+      } else {
+        // Уходим в фон — боец уезжает на сервер, если есть учётка.
+        void syncNow();
+      }
     });
     const interval = setInterval(tick, 5000);
     return () => {
@@ -38,7 +56,7 @@ export default function RootLayout() {
     };
   }, [tick]);
 
-  if (!hydrated) return <View style={styles.splash} />;
+  if (!hydrated || !cloudReady) return <View style={styles.splash} />;
 
   return (
     <>
@@ -46,6 +64,9 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: styles.content }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="create" />
+        <Stack.Screen name="about" />
+        <Stack.Screen name="lore" />
+        <Stack.Screen name="rating" />
         <Stack.Screen name="(tabs)" />
         {/* Заведения города — обычные экраны стека поверх табов, назад ведёт в город. */}
         <Stack.Screen name="arena" />

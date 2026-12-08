@@ -1,12 +1,15 @@
-import type { Method, Methods } from '@/net/protocol';
+import type { AccountMethod, Method, Methods } from '@/net/protocol';
 import type { GameCore, Result } from './core';
 
 // Разбор запроса: имя метода → вызов ядра от имени вошедшего пользователя.
 // `auth.hello` сюда не попадает: его обрабатывает транспорт, потому что он и создаёт пользователя.
+// `account.*` тоже: учётки живут отдельно (`accounts.ts`) и работают без входа.
+
+type UserMethod = Exclude<Method, 'auth.hello' | AccountMethod>;
 
 type Handler<M extends Method> = (core: GameCore, userId: string, params: Methods[M]['params']) => Result<Methods[M]['result']>;
 
-const HANDLERS: { [M in Exclude<Method, 'auth.hello'>]: Handler<M> } = {
+const HANDLERS: { [M in UserMethod]: Handler<M> } = {
   'auth.whoAmI': (core, uid) => core.whoAmI(uid),
   'auth.assignRole': (core, uid, p) => core.assignRole(uid, p.userId, p.role),
   'auth.users': (core, _uid, p) => core.users(p?.limit),
@@ -32,11 +35,11 @@ const HANDLERS: { [M in Exclude<Method, 'auth.hello'>]: Handler<M> } = {
   'guilds.applications': (core, uid) => core.applications(uid),
 };
 
-export function isMethod(name: unknown): name is Exclude<Method, 'auth.hello'> {
+export function isMethod(name: unknown): name is UserMethod {
   return typeof name === 'string' && Object.prototype.hasOwnProperty.call(HANDLERS, name);
 }
 
-export function dispatch<M extends Exclude<Method, 'auth.hello'>>(core: GameCore, userId: string, method: M, params: Methods[M]['params']): Result<Methods[M]['result']> {
+export function dispatch<M extends UserMethod>(core: GameCore, userId: string, method: M, params: Methods[M]['params']): Result<Methods[M]['result']> {
   const h = HANDLERS[method] as Handler<M>;
   try {
     return h(core, userId, params ?? ({} as Methods[M]['params']));

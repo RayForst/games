@@ -2,7 +2,7 @@
 /**
  * Сквозной веб-прогон «Бойцовского клуба» в headless Chromium.
  *
- * Сценарий: создание персонажа → бой до конца → магазин → шахта (перемотка времени через
+ * Сценарий: стартовая страница → создание персонажа → бой до конца → магазин → шахта (перемотка времени через
  * localStorage) → перезагрузка, сейв на месте. Скриншоты каждого шага — в папку `e2e-shots/`.
  *
  * Запуск: `npm run e2e` в `combat/` после `npx expo export --platform web` (нужен `dist/`).
@@ -185,6 +185,11 @@ async function run() {
     // 1. Создание персонажа.
     log('Создание персонажа');
     await page.goto(url, { waitUntil: 'networkidle' });
+    // Стартовая страница: без сервера на ней одна кнопка «Создать бойца», с сервером — «Регистрация».
+    const start = visible(page.getByRole('button', { name: /^(Создать бойца|Регистрация)$/ })).first();
+    await start.waitFor({ timeout: 30000 });
+    await shot(page, 'landing');
+    await start.click();
     await text(page, 'Войти в клуб').first().waitFor({ timeout: 30000 });
     await shot(page, 'create');
     await visible(page.getByPlaceholder('Например, Крыса Вася')).first().fill(NAME);
@@ -258,6 +263,10 @@ async function run() {
     save.state.mining.startedAt -= (save.state.mining.hours + 1) * 3600 * 1000;
     await writeSave(page, save);
     await page.goto(url, { waitUntil: 'networkidle' });
+    // Боец уже есть: стартовая страница показывает его и пускает в игру одной кнопкой.
+    await button(page, 'Войти в игру').first().waitFor({ timeout: 30000 });
+    await shot(page, 'landing-fighter');
+    await button(page, 'Войти в игру').first().click();
     await button(page, 'Карта мира').first().waitFor({ timeout: 30000 });
     await enterBuilding(page, 'Шахта', 'Проверить');
     await text(page, 'Смена окончена').first().waitFor({ timeout: 15000 });

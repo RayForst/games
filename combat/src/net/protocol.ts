@@ -58,6 +58,39 @@ export interface Methods {
   'guilds.upgrade': { params: Record<string, never>; result: null };
   'guilds.edit': { params: { guildId: string; patch: GuildPatch }; result: null };
   'guilds.applications': { params: Record<string, never>; result: UserInfo[] };
+
+  // Учётки: логин и пароль, боец хранится на сервере. Работают без `auth.hello` — персонажа может ещё не быть.
+  'account.register': { params: { login: string; password: string; save?: string | null; summary?: FighterSummary | null }; result: AccountSession };
+  'account.login': { params: { login: string; password: string }; result: AccountSession & { save: string | null } };
+  /** Забрать бойца. `haveRev` совпал с серверным — `save` не шлём, он и так свежий. */
+  'account.pull': { params: { token: string; haveRev?: number }; result: { rev: number; save: string | null } };
+  /** Положить бойца. `accepted: false` — на сервере версия новее `baseRev` (играли с другого устройства). */
+  'account.push': { params: { token: string; baseRev: number; save: string; summary?: FighterSummary | null }; result: { rev: number; accepted: boolean } };
+  'account.logout': { params: { token: string }; result: null };
+  /** Таблица бойцов для страницы «Рейтинг»: открыта всем. */
+  'account.top': { params: { limit?: number }; result: FighterSummary[] };
+}
+
+/** Сессия учётки на устройстве: токен вместо пароля и номер версии сейва на сервере. */
+export interface AccountSession {
+  login: string;
+  token: string;
+  rev: number;
+}
+
+/** Короткая карточка бойца: сервер сейв не разбирает, для рейтинга телефон шлёт её рядом. */
+export interface FighterSummary {
+  name: string;
+  level: number;
+  rating: number;
+  side?: string;
+  race?: string;
+}
+
+export type AccountMethod = Extract<Method, `account.${string}`>;
+
+export function isAccountMethod(name: unknown): name is AccountMethod {
+  return typeof name === 'string' && ['account.register', 'account.login', 'account.pull', 'account.push', 'account.logout', 'account.top'].includes(name);
 }
 
 export type GuildPatch = Partial<Pick<Guild, 'name' | 'tag' | 'motto' | 'level' | 'treasury' | 'rating'>>;
