@@ -94,10 +94,24 @@ src/store.ts    состояние и запись в JSON (fileStore / memorySt
 Тесты: `npm test` — ядро (вход, роли, чат, модерация, гильдии), сервер по сети и клиентский адаптер
 против настоящего сервера. `npm run typecheck` — tsc.
 
+## Хостинг
+
+Боевой сервер — дроплет DigitalOcean, `wss://game.v-black.com` (A-запись на IP дроплета). Настройка одной командой
+от root на чистой Ubuntu 24.04, повторный запуск безопасен:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/RayForst/games/main/server/deploy/setup.sh | bash
+```
+
+Что делает `deploy/setup.sh`: Node 22, Caddy (TLS от Let's Encrypt, прокси на `127.0.0.1:8787`), пользователь `combat`,
+код в `/opt/games`, сервис `combat-server`, файрвол (SSH, 80, 443). Настройки и слово ключника — `/etc/combat-server.env`
+(генерируется один раз), состояние — `/var/lib/combat-server/state.json`.
+
+Обновление само: таймер `combat-update` раз в 5 минут тянет `main` (`deploy/update.sh`) и перезапускает сервис,
+если менялись `server/` или `combat/src/game|net/`. Логи: `journalctl -u combat-server -f`, `journalctl -u combat-update`.
+
 ## Чего нет (пока)
 
-- Хостинга: сервер запускается только локально. Для публики нужен VPS или Fly/Railway/Render
-  с одним процессом и постоянным диском под `data/state.json`; перед телефоном — `wss://` (TLS).
 - Кошелька: кредиты за основание гильдии, взносы и стол списывает телефон, сервер верит на слово.
   Слава гильдии от боёв тоже не считается (боёв на сервере нет). Это появится с PvP-сервером.
 - Экраны чата и гильдий в игре пока зовут стор напрямую; `getBackend()` из `combat/src/net/index.ts`

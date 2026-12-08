@@ -124,6 +124,8 @@
   `combat/src/game/`. Контракт `src/net/backend.ts`, протокол `src/net/protocol.ts`, адаптер `src/net/serverBackend.ts`,
   локальная реализация поверх стора `src/net/localBackend.ts`, выбор режима `src/net/index.ts` (`getBackend()`,
   `EXPO_PUBLIC_BACKEND_URL`; пусто — офлайн как раньше). Экраны пока зовут стор напрямую. Подробности `server/README.md`.
+  Хостинг: дроплет DigitalOcean, `wss://game.v-black.com`; настройка `server/deploy/setup.sh`, автообновление с `main`
+  таймером (`deploy/update.sh`). Из облачной сессии SSH на сервер нет — команды на нём запускает владелец.
 - Звук: `src/ui/sfx.ts` (`playSfx`, `playStrikes`, expo-audio), файлы `assets/sfx/` — боевые из `scripts/sfx.mjs`
   (`npm run sfx`), интерфейсные из npm-пакета uisfx (CC0). Настройка `settings.sound` в сторе, тумблер на экране персонажа.
 - Обучение новичка: `tutorial.ts` (шаги `TUTORIAL_STEPS`, условия `stepDone`, `advanceSteps`/`skipSteps`, награда один раз,
